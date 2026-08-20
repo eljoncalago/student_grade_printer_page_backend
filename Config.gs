@@ -1,61 +1,78 @@
-/**
- * QR Generator - Configuration
- * Central configuration for the QR code generation system
- */
+// ============================================================
+// SGMS QR PRINTER + REPORT CARD — Config.gs
+// MODIFIED: Added getSourceDatabase() for source spreadsheet
+// ============================================================
 
-const CONFIG = {
-  // Spreadsheet Configuration
+var CONFIG = {
   SPREADSHEET_NAME: 'QR_GENERATOR_DATABASE',
-
-  // Sheet Names
   SHEETS: {
     STUDENTS: 'STUDENTS',
     QR_TOKENS: 'QR_TOKENS',
     ADMINS: 'ADMINS',
     AUDIT_LOG: 'AUDIT_LOG'
   },
-
-  // Session Configuration
-  SESSION: {
-    EXPIRY_HOURS: 24
+  // Source SGMS database sheet names (READ-ONLY)
+  SOURCE_SHEETS: {
+    STUDENTS: 'STUDENTS',
+    GRADING_TERMS: 'GRADING_TERMS',
+    ACTIVITIES: 'ACTIVITIES',
+    SCORES: 'SCORES',
+    SETTINGS: 'SETTINGS'
   },
-
-  // Validation Rules
-  VALIDATION: {
-    STUDENT_ID_PREFIX: 'STD',
-    ADMIN_ID_PREFIX: 'ADM',
-    QR_TOKEN_LENGTH: 12
-  },
-
-  // Default Admin Credentials (created on initialization)
-  DEFAULT_ADMIN: {
-    ADMIN_NAME: 'admin',
-    PASSCODE: 'admin123'
-  }
+  SESSION_DURATION_HOURS: 24,
+  MAX_QR_PER_BATCH: 100
 };
 
 /**
- * Get the QR Generator database spreadsheet
- * Creates it if it doesn't exist
+ * Get the QR Generator's own database spreadsheet.
+ * Uses PropertiesService key: 'QR_DATABASE_ID'
  */
 function getDatabase() {
-  const scriptProperties = PropertiesService.getScriptProperties();
-  let spreadsheetId = scriptProperties.getProperty('QR_DATABASE_ID');
+  var props = PropertiesService.getScriptProperties();
+  var spreadsheetId = props.getProperty('QR_DATABASE_ID');
 
-  if (spreadsheetId) {
-    try {
-      return SpreadsheetApp.openById(spreadsheetId);
-    } catch (e) {
-      // Spreadsheet was deleted, create new one
-      spreadsheetId = null;
+  if (!spreadsheetId) {
+    // Try to find by name
+    var files = DriveApp.getFilesByName(CONFIG.SPREADSHEET_NAME);
+    if (files.hasNext()) {
+      var file = files.next();
+      spreadsheetId = file.getId();
+      props.setProperty('QR_DATABASE_ID', spreadsheetId);
+    } else {
+      throw new Error('QR Generator database not found. Please set QR_DATABASE_ID in Script Properties.');
     }
   }
 
-  // Create new spreadsheet
-  const ss = SpreadsheetApp.create(CONFIG.SPREADSHEET_NAME);
-  spreadsheetId = ss.getId();
-  scriptProperties.setProperty('QR_DATABASE_ID', spreadsheetId);
+  return SpreadsheetApp.openById(spreadsheetId);
+}
 
-  Logger.log('Created new QR Generator database: ' + spreadsheetId);
-  return ss;
+/**
+ * Get the SOURCE (original SGMS) spreadsheet — READ ONLY.
+ * Uses PropertiesService key: 'SOURCE_SPREADSHEET_ID'
+ * Returns null if not configured (not an error — just not set up yet).
+ */
+function getSourceDatabase() {
+  var props = PropertiesService.getScriptProperties();
+  var spreadsheetId = props.getProperty('SOURCE_SPREADSHEET_ID');
+
+  if (!spreadsheetId || spreadsheetId.trim() === '') {
+    return null;
+  }
+
+  try {
+    var ss = SpreadsheetApp.openById(spreadsheetId.trim());
+    return ss;
+  } catch (e) {
+    Logger.log('getSourceDatabase error: ' + e.message);
+    return null;
+  }
+}
+
+/**
+ * Check if SOURCE_SPREADSHEET_ID is configured.
+ */
+function isSourceConfigured() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('SOURCE_SPREADSHEET_ID');
+  return !!(id && id.trim() !== '');
 }
